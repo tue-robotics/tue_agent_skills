@@ -39,6 +39,41 @@ jobs:
 - A package that changes behaviour when CUDA is found (`onnxruntime_ros`, `tensorrt_ros`) adds
   the CUDA image as an extra entry: `[jazzy, jazzy-cu12.8.2-devel, rolling-u24]`.
 
+## One branch name across repos, tue-env-targets included
+
+A migration rarely fits in one repo. Renaming `<pkg>_msgs` to `<pkg>_interfaces` needs a new
+`ros-<pkg>_interfaces` target and noetic pins in tue-env-targets, and a downstream port may
+need a dependency fixed first. Put every one of those changes on a branch with **the same
+name** as the package repo's migration branch, which is `ros2`:
+
+| Repo | Branch |
+|---|---|
+| `tue-robotics/<pkg>` (the migration PR) | `ros2` |
+| `tue-robotics/tue-env-targets` (companion PR) | `ros2` |
+| any dependency repo changed for this migration | `ros2` |
+
+The name is what links them. On a **push** run, `tue-robotics/tue-env/ci/main` installs with
+`tue-get install ros-<pkg> --try-branch=<pushed branch>`, and `tue-install` then:
+
+- switches its tue-env-targets checkout to that branch if `origin/<branch>` exists, so the new
+  and changed targets are used, and
+- checks out that branch in every dependency repo that has it.
+
+With any other name (`image_recognition-ros2`, `<pkg>-migration`) the targets checkout stays
+on `master`, and CI fails on the target the companion PR was supposed to add.
+(`tue-env` `ci/main/action.yml` sets `BRANCH`, and `installer/tue-install.bash` switches the targets repo.)
+
+- **Only the push run sees it.** A `pull_request` run passes the PR's *base* branch, and when
+  that is the default branch it passes no branch at all. So the push run, not the PR run, is the
+  one that tests the combination. Judge the companion changes on that run.
+- **Name it right before pushing.** GitHub's branch rename does not move an open PR to the new
+  name. It closes the PR, and you have to open a new one.
+- **If tue-env-targets already has a `ros2` branch** from another migration still in flight, stop and ask
+  whether to add your commits to it. Don't fall back to a package-specific name, which brings
+  back the problem above.
+- The companion PR is merged **after** the package PR, the same way as `ros-ed_gui_server*`
+  (tue-env-targets #598).
+
 ## Build-system commands get removed too, and there is no guard for it
 
 Version guards (below) cover C++ APIs. A CMake command that a newer distro deletes cannot be guarded

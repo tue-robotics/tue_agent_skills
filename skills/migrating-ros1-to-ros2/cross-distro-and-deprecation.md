@@ -59,8 +59,8 @@ The name is what links them. On a **push** run, `tue-robotics/tue-env/ci/main` i
   and changed targets are used, and
 - checks out that branch in every dependency repo that has it.
 
-With any other name (`image_recognition-ros2`, `<pkg>-migration`) the targets checkout stays
-on `master`, and CI fails on the target the companion PR was supposed to add.
+If the names differ (package on `ros2`, targets on `image_recognition-ros2`), the targets
+checkout stays on `master`, and CI fails on the target the companion PR was supposed to add.
 (`tue-env` `ci/main/action.yml` sets `BRANCH`, and `installer/tue-install.bash` switches the targets repo.)
 
 - **Only the push run sees it.** A `pull_request` run passes the PR's *base* branch, and when
@@ -68,11 +68,76 @@ on `master`, and CI fails on the target the companion PR was supposed to add.
   one that tests the combination. Judge the companion changes on that run.
 - **Name it right before pushing.** GitHub's branch rename does not move an open PR to the new
   name. It closes the PR, and you have to open a new one.
-- **If tue-env-targets already has a `ros2` branch** from another migration still in flight, stop and ask
-  whether to add your commits to it. Don't fall back to a package-specific name, which brings
-  back the problem above.
+- **If tue-env-targets already has a `ros2` branch** from another migration still in flight, don't
+  add to it. Pick one other name, `ros2-<repo>` (for example `ros2-tue_msgs`), and use it in the
+  package repo **and** tue-env-targets. What matters is that the names match, not that they are
+  `ros2` (tue_msgs#13 with tue-env-targets#613).
 - The companion PR is merged **after** the package PR, the same way as `ros-ed_gui_server*`
   (tue-env-targets #598).
+
+### A new target that CI installs must be on targets `master` first
+
+The matching branch name is not enough when the companion PR **adds the target CI installs**,
+for example a `ros-<pkg>_interfaces` target where `package: <pkg>_interfaces` in the CI workflow.
+`ci/install-package.sh` starts with `tue-get install ros-<package> --no-ros-deps`, and that first
+install has **no** `--try-branch`. A target that only exists on the companion branch is unknown at
+that point, and every job fails before building:
+
+```
+Error while installing target 'main-loop':
+    The following installed targets don't exist (anymore):
+ros-tue_interfaces
+```
+
+`pull_request` runs pass no branch at all, so they can't see it either. Split the new target into
+its own small targets PR and get it merged **first**. Nothing depends on it yet, so that is safe.
+Precedents: tue-env-targets#539 (`ros-ed_interfaces`) and #614 (`ros-tue_interfaces`). Keep an
+identical copy on the companion branch so the push run still finds it there. The companion PR
+then only carries the changes to existing targets (the noetic pins). A `git clone ... hsr-setup`
+permission error earlier in the same log is unrelated noise: CI tolerates the private submodule.
+
+Targets that only *change* (a noetic pin, a renamed dependency) need no such split. Neither does a
+new target that is only a dependency of the CI package, because the second install does pass
+`--try-branch`.
+
+### Writing the targets: a top-level `source:` overrides the distro keys
+
+In a `type: ros` item, `parse_install_yaml.py` uses a top-level `source:` key when one is present
+and only falls back to the distro keys when it isn't. So this does **not** skip noetic:
+
+```yaml
+- type: ros
+  source:            # wins on every distro, noetic included
+    type: git
+    url: https://github.com/tue-robotics/<repo>.git
+  noetic:
+    source: null     # ignored
+```
+
+Put the ROS 2 source under `default:` instead:
+
+```yaml
+- type: ros
+  default:
+    source:
+      type: git
+      url: https://github.com/tue-robotics/<repo>.git
+  noetic:
+    source: null
+```
+
+`ros-rgbd_interfaces` on targets master has the first form, and on noetic it still resolves to the
+ROS 2 `master` of rgbd (found 2026-12-13). Check every new or changed target per distro before
+pushing:
+
+```bash
+for d in jazzy noetic; do
+  echo "$d: $(TUE_ENV_ROS_DISTRO=$d python3 ~/.tue/installer/parse_install_yaml.py ros-<pkg>/install.yaml)"
+done
+```
+
+Empty output means the target installs nothing on that distro. Don't run the parser with
+`python3 -I`: it imports `lsb_release` from its own directory.
 
 ## Build-system commands get removed too, and there is no guard for it
 

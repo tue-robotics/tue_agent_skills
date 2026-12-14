@@ -131,8 +131,10 @@ ROS 2 `master` of rgbd (found 2026-12-13). Check every new or changed target per
 pushing:
 
 ```bash
-for d in jazzy noetic; do
-  echo "$d: $(TUE_ENV_ROS_DISTRO=$d python3 ~/.tue/installer/parse_install_yaml.py ros-<pkg>/install.yaml)"
+for distro in jazzy noetic
+do
+    result="$(TUE_ENV_ROS_DISTRO="${distro}" python3 ~/.tue/installer/parse_install_yaml.py "ros-<pkg>/install.yaml")"
+    echo "${distro}: ${result}"
 done
 ```
 
@@ -164,7 +166,7 @@ When you touch a CMakeLists during a migration, grep the whole repo rather than 
 came for:
 
 ```bash
-grep -rn "ament_target_dependencies" --include=CMakeLists.txt --include=*.cmake .
+grep -rn "ament_target_dependencies" --include="CMakeLists.txt" --include="*.cmake" .
 ```
 
 ## Guard on the dependency's own version, not on ROS_DISTRO
@@ -226,7 +228,7 @@ Check the generated header rather than guessing which fields are affected — me
 | `string[]`, nested `Msg[]` | `std::vector<T>` | `std::vector<T>` |
 
 ```bash
-sed -n '/_<field>_type =/,+2p' /opt/ros/$ROS_DISTRO/include/<pkg>/<pkg>/msg/detail/<msg>__struct.hpp
+sed -n '/_<field>_type =/,+2p' "/opt/ros/${ROS_DISTRO}/include/<pkg>/<pkg>/msg/detail/<msg>__struct.hpp"
 ```
 
 `rosidl::Buffer` is contiguous, exposes `std::vector`'s own `iterator`/`const_iterator`

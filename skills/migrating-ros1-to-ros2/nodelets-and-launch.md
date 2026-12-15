@@ -95,12 +95,28 @@ add_library(ros_to_${PROJECT_NAME}_component SHARED
 target_link_libraries(ros_to_${PROJECT_NAME}_component
   ${PROJECT_NAME} rclcpp::rclcpp rclcpp_components::component
 )
-rclcpp_components_register_nodes(ros_to_${PROJECT_NAME}_component
+# The generated main of the executable isn't linted
+set(CMAKE_EXPORT_COMPILE_COMMANDS OFF)
+rclcpp_components_register_node(ros_to_${PROJECT_NAME}_component
   PLUGIN "rgbd::RosToRGBDComponent"
   EXECUTABLE ros_to_${PROJECT_NAME}
 )
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 ```
-`rclcpp_components_register_nodes(... EXECUTABLE ...)` auto-generates the standalone executable wrapper — no hand-written `main()` for a components-based node. The generated executable name (`ros_to_rgbd` here) is whatever you pass to `EXECUTABLE`, and does **not** need to match the old ROS1 nodelet/executable name — update launch files accordingly (see below).
+(rgbd#92, head_ref#29)
+
+`rclcpp_components_register_node(... PLUGIN ... EXECUTABLE ...)` (singular) auto-generates the standalone executable wrapper — no hand-written `main()` for a components-based node.
+
+**Use the singular macro.** `rclcpp_components_register_nodes` (plural) only takes class names. It accepts `PLUGIN`/`EXECUTABLE` without an error, registers them as components, and generates no executable. rgbd did that until rgbd#92: its index listed `PLUGIN`, `rgbd::RosToRGBDComponent`, `EXECUTABLE` and `ros_to_rgbd` as components, and `ros_to_rgbd` didn't exist. Check after building:
+
+```bash
+ls install/<pkg>/lib/<pkg>/
+cat install/<pkg>/share/ament_index/resource_index/rclcpp_components/<pkg>
+```
+
+The executable must be listed, and the index must hold one line per component class. The generated `main` lands in `compile_commands.json` and fails clang-tidy (`misc-include-cleaner`, `google-build-using-namespace`), hence the `CMAKE_EXPORT_COMPILE_COMMANDS` toggle around the call.
+
+**Run the executable once.** It adds the component's node to its own executor, as a component container does. A class that calls `executor.add_node(node)` on its own node then throws `Node '...' has already been added to an executor` and aborts. Give that code its own callback group instead (see [cpp-rclcpp-api.md](cpp-rclcpp-api.md#node-handle-subscriptions-with-a-private-callback-queue)). rgbd's `ServerRGBD` did this, which stayed hidden while the executable wasn't generated (rgbd#92). The generated executable name (`ros_to_rgbd` here) is whatever you pass to `EXECUTABLE`, and does **not** need to match the old ROS1 nodelet/executable name — update launch files accordingly (see below).
 
 Structural mapping to remember:
 - `nodelet::Nodelet::onInit()` → constructor body + `declare_parameter` in the initializer list.
@@ -134,7 +150,7 @@ def generate_launch_description():
     return LaunchDescription([
         Node(
             package="rgbd",
-            executable="ros_to_rgbd",   # the EXECUTABLE name from rclcpp_components_register_nodes, not the old ROS1 binary name
+            executable="ros_to_rgbd",   # the EXECUTABLE name from rclcpp_components_register_node, not the old ROS1 binary name
             name="rgbd_encoder",
             output="screen",
             remappings=[

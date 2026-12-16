@@ -83,6 +83,35 @@ int main(int argc, char** argv)
 ```
 No callback group or private executor needed here — `rclcpp::spin(node)` on the node's own default executor is enough as long as the node's callbacks are all it needs to service. Reach for the callback-group/private-executor pattern below only when a *plugin or library* (not the top-level spun node) needs to pump its own callbacks independently, or when a synchronous service call must not block the node's main executor.
 
+## Headers: `.h` → `.hpp`
+
+ROS 2 C++ headers end in `.hpp`, like the generated `<pkg>/msg/type.hpp` and `rclcpp/rclcpp.hpp`. Rename every header
+the package owns, public (`include/<pkg>/`) and private (`src/`, `test/`, `examples/`), with `git mv`, and update:
+
+- its include guard: `PKG_FOO_H_` → `PKG_FOO_HPP_` (a header with `#pragma once` needs nothing);
+- every `#include` of it;
+- CMake that names a header: `add_library(... src/foo.h)`, `qt5_wrap_cpp(... foo.h)`,
+  `file(GLOB_RECURSE HEADER_FILES include/*.h)`;
+- `rosdoc.yaml`'s `file_patterns`, and docs that name the header.
+
+Leave third-party code (`3rdparty/`, git submodules) and external includes (`<pcl/point_types.h>`,
+`<yaml-cpp/yaml.h>`, `<unistd.h>`) alone.
+
+The migrated tue-robotics libraries did the same (geolib2, tue_config, tue_serialization, code_profiler, rgbd, ed and
+its plugins), so a package that includes them switches too: `<geolib/Shape.h>` → `<geolib/Shape.hpp>`,
+`<ed/entity.h>` → `<ed/entity.hpp>`. Rewrite those includes in one go:
+
+```bash
+pattern='(#include [<"](ed|geolib|rgbd|profiling|tue/(config|serialization|profiling))/[^>"]+)\.h([>"])'
+grep -rlE "${pattern}" --include=*.cpp --include=*.h --include=*.hpp . | xargs -r sed -i -E "s@${pattern}@\1.hpp\4@"
+```
+
+Check that only external headers are left:
+
+```bash
+grep -rnE '#include [<"][^>"]+\.h[>"]' --include=*.cpp --include=*.hpp .
+```
+
 ## Logging
 
 ```cpp

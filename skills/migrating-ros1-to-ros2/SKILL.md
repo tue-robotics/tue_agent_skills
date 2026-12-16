@@ -40,7 +40,7 @@ digraph decide {
 
 1. Decide port/split/deprecate (above). For split packages, do the interfaces half first — the library half depends on it.
 2. Convert `package.xml` and `CMakeLists.txt` — see [package-xml-and-cmake.md](package-xml-and-cmake.md).
-3. Port C++ source: logging, node handle, publishers/subscribers, services, tf2, pluginlib, parameters, time — see [cpp-rclcpp-api.md](cpp-rclcpp-api.md).
+3. Port C++ source: `.h` → `.hpp` headers, logging, node handle, publishers/subscribers, services, tf2, pluginlib, parameters, time — see [cpp-rclcpp-api.md](cpp-rclcpp-api.md).
 4. If the package has nodelets or `.launch` files, convert to rclcpp_components + Python launch — see [nodelets-and-launch.md](nodelets-and-launch.md).
 5. If the package must build across multiple ROS2 distros (e.g. Humble + Jazzy + Rolling), apply the compat patterns in [cross-distro-and-deprecation.md](cross-distro-and-deprecation.md) rather than guessing at `#ifdef ROS_DISTRO`.
 6. Wire up lint/test tooling (`ament_cmake_clang_format`, `ament_cmake_clang_tidy`, `ament_cmake_lint_cmake`, `ament_cmake_xmllint`, `ament_add_gtest`) — see the tooling section in [package-xml-and-cmake.md](package-xml-and-cmake.md).
@@ -61,6 +61,7 @@ digraph decide {
 | flat `time`/`duration` msg fields | `builtin_interfaces/Time` / `builtin_interfaces/Duration` |
 | `ROS_INFO`/`ROS_*_NAMED`/`ROS_*_STREAM` | `RCLCPP_INFO(node_->get_logger(), ...)` or `RCLCPP_INFO(rclcpp::get_logger("Name"), ...)` |
 | `nodelet::Nodelet` + pluginlib + `nodelet_plugins.xml` | `rclcpp::Node` subclass + `rclcpp_components` + `RCLCPP_COMPONENTS_REGISTER_NODE` |
+| C++ headers `foo.h`, guard `PKG_FOO_H_` | `foo.hpp`, guard `PKG_FOO_HPP_` |
 | `.launch` XML | `.launch.py` (`LaunchDescription`/`Node(...)`) |
 | `ros::package::getPath` | `ament_index_cpp::get_package_share_directory` (or `get_package_share_path` on ament_index_cpp ≥1.13) |
 | Global parameter server reads (e.g. `/robot_description`) | No ROS2 equivalent — redesign as a node-local declared parameter or a `transient_local` topic |
@@ -74,5 +75,6 @@ digraph decide {
 - **Writing `noetic: source: null` next to a top-level `source:`.** The top-level key wins, so noetic still installs the ROS 2 code. Use `default: source:` plus `noetic: source: null`, and check the result with `parse_install_yaml.py` per distro.
 - **Pointing CI at a single distro.** Switching the CI image to `tue-env-ros-jazzy` and calling it done hides every Rolling-only break (`ament_target_dependencies`, `rosidl::Buffer`, removed headers). Use the `ros_distro` matrix from [cross-distro-and-deprecation.md](cross-distro-and-deprecation.md#ci-test-every-supported-distro).
 - **Using `ament_target_dependencies` at all.** It does not exist on Rolling (`Unknown CMake command "ament_target_dependencies"`), while Humble and Jazzy still have it — so the package builds on the distro you tested and breaks on the one you didn't. Link every ROS 2 dependency with `target_link_libraries(tgt PUBLIC dep::dep)`, which also forces you to get PUBLIC/PRIVATE visibility right; see the mapping table in [package-xml-and-cmake.md](package-xml-and-cmake.md#never-use-ament_target_dependencies).
+- **Keeping the `.h` headers.** Rename every header the package owns to `.hpp`, with its guard, includes and CMake references, and include the tue-robotics libraries as `.hpp` (`<geolib/Shape.hpp>`) — see [cpp-rclcpp-api.md](cpp-rclcpp-api.md#headers-h--hpp).
 - **Literally translating every `.launch` idiom.** Conditional launch-prefix args (`gdb`), etc. don't always need round-tripping into `launch.conditions.IfCondition` — sometimes dropping unused ROS1 flexibility is the right call.
 - **Blocking `client.call(...)` translated to `rclcpp::spin_until_future_complete(node_, future)`.** If called from inside a plugin/library that doesn't own the node's main executor, this deadlocks. Give the caller its own callback group + private executor and call `spin_until_future_complete` on that.

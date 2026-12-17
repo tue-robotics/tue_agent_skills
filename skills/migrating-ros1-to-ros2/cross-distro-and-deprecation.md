@@ -52,8 +52,9 @@ name** as the package repo's migration branch, which is `ros2`:
 | `tue-robotics/tue-env-targets` (companion PR) | `ros2` |
 | any dependency repo changed for this migration | `ros2` |
 
-The name is what links them. On a **push** run, `tue-robotics/tue-env/ci/main` installs with
-`tue-get install ros-<pkg> --try-branch=<pushed branch>`, and `tue-install` then:
+The name is what links them. On a **push** run, `tue-robotics/tue-env/ci/main` passes
+`--try-branch=<pushed branch>` to both `tue-get install ros-<pkg>` runs (the first one too, since
+tue-env#859), and `tue-install` then:
 
 - switches its tue-env-targets checkout to that branch if `origin/<branch>` exists, so the new
   and changed targets are used, and
@@ -63,9 +64,13 @@ If the names differ (package on `ros2`, targets on `image_recognition-ros2`), th
 checkout stays on `master`, and CI fails on the target the companion PR was supposed to add.
 (`tue-env` `ci/main/action.yml` sets `BRANCH`, and `installer/tue-install.bash` switches the targets repo.)
 
-- **Only the push run sees it.** A `pull_request` run passes the PR's *base* branch, and when
-  that is the default branch it passes no branch at all. So the push run, not the PR run, is the
-  one that tests the combination. Judge the companion changes on that run.
+The pushed branch wins over the workflow's `default-branch` input, which is only a push fallback.
+
+- **Only the push run sees it.** A `pull_request` run tries the PR's *base* branch, never its
+  source branch, and when the base is the default branch it tries no branch at all. A PR that
+  needs a companion or dependency PR therefore fails its pull_request jobs until that PR is
+  merged. **That is allowed and intended:** the red pull_request jobs mark PRs that must merge
+  together. Judge the PR, and the companion changes, by the push jobs.
 - **Name it right before pushing.** GitHub's branch rename does not move an open PR to the new
   name. It closes the PR, and you have to open a new one.
 - **If tue-env-targets already has a `ros2` branch** from another migration still in flight, don't
@@ -75,13 +80,14 @@ checkout stays on `master`, and CI fails on the target the companion PR was supp
 - The companion PR is merged **after** the package PR, the same way as `ros-ed_gui_server*`
   (tue-env-targets #598).
 
-### A new target that CI installs must be on targets `master` first
+### A new target that CI installs
 
-The matching branch name is not enough when the companion PR **adds the target CI installs**,
-for example a `ros-<pkg>_interfaces` target where `package: <pkg>_interfaces` in the CI workflow.
-`ci/install-package.sh` starts with `tue-get install ros-<package> --no-ros-deps`, and that first
-install has **no** `--try-branch`. A target that only exists on the companion branch is unknown at
-that point, and every job fails before building:
+When the companion PR **adds the target CI installs** (a `ros-<pkg>_interfaces` target with
+`package: <pkg>_interfaces` in the CI workflow), the matching branch name is enough for the push
+run: its first `tue-get install ros-<package> --no-ros-deps` switches tue-env-targets to the branch
+before looking the target up.
+
+The pull_request run fails, as above. Before the target is on targets `master` it stops at:
 
 ```
 Error while installing target 'main-loop':
@@ -89,16 +95,16 @@ Error while installing target 'main-loop':
 ros-tue_interfaces
 ```
 
-`pull_request` runs pass no branch at all, so they can't see it either. Split the new target into
-its own small targets PR and get it merged **first**. Nothing depends on it yet, so that is safe.
-Precedents: tue-env-targets#539 (`ros-ed_interfaces`) and #614 (`ros-tue_interfaces`). Keep an
-identical copy on the companion branch so the push run still finds it there. The companion PR
-then only carries the changes to existing targets (the noetic pins). A `git clone ... hsr-setup`
-permission error earlier in the same log is unrelated noise: CI tolerates the private submodule.
+and after that, while the PR is open, at
+`Subdirectory '<pkg>_interfaces' does not exist for URL 'https://github.com/tue-robotics/<pkg>.git'`,
+because the first install clones the base branch, where the PR's new directory doesn't exist. Both
+go away when the PRs are merged.
 
-Targets that only *change* (a noetic pin, a renamed dependency) need no such split. Neither does a
-new target that is only a dependency of the CI package, because the second install does pass
-`--try-branch`.
+Merge order: the new target lands on targets `master` no later than the package PR, so `master`'s
+push run of the package finds it. Nothing depends on it yet, so merging it first in its own small
+targets PR is safe (tue-env-targets#539, #614, #615, #618). The companion PR with the changes to
+existing targets (the noetic pins) follows the package PR. A `git clone ... hsr-setup` permission
+error in the same log is unrelated noise: CI tolerates the private submodule.
 
 ### Writing the targets: a top-level `source:` overrides the distro keys
 

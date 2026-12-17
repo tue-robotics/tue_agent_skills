@@ -53,7 +53,7 @@ ROS1's `build_depend`/`run_depend`/`build_export_depend` split mostly collapses 
 </export>
 <!-- the plugin registration moves to CMakeLists.txt: pluginlib_export_plugin_description_file(...) -->
 ```
-Same for nodelets: `<export><nodelet plugin=.../></export>` is simply deleted — ROS2 components have no plugin-description XML at all (discovery is via the ament index + `rclcpp_components_register_nodes()`).
+Same for nodelets: `<export><nodelet plugin=.../></export>` is simply deleted — ROS2 components have no plugin-description XML at all (discovery is via the ament index + `rclcpp_components_register_node()`; see [nodelets-and-launch.md](nodelets-and-launch.md#nodelet--component) for why not the plural `_nodes`).
 
 ### Lint/test tooling test_depends
 

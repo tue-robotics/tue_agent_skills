@@ -1,0 +1,67 @@
+# The VLM in the impuls simulation (vlm_sim_test.py): where HERO stands and looks, and what it should answer.
+# Expected answers are written from the saved camera frames (--frames-only): only what is visible counts. Objects are
+# judged against the simulator's models (type from objects_file), only those ED segmented.
+robot: hero
+robot_model: hsrb
+environment: impuls                      # the object list (ROBOT_ENV); the simulation must run the same world
+objects_file: ~/ros/noetic/repos/github.com/tue-robotics/hero_bringup/parameters/simulator/worlds/impuls/objects_sdf.yaml
+# Simulator model types that the object list names differently
+type_renames: {coke_can: coke, plastic_cup: cup, small_bottle: water}
+# The colour each model shows in the simulator (from the frames), per type of the object list; not listed: not judged
+model_colours: {apple: red, banana: yellow, coke: red, cup: [gray, black]}
+# FindPeople's search: a narrow sweep around where the robot looks (it is placed facing the person)
+find_settings: {look_range: [-0.3, 0.3], look_steps: 2, search_timeout: 60}
+
+views:
+  # Frame: 2 coke cans, 3 apples, a banana mostly hidden behind the apples; far away the person in the kitchen
+  - name: dinner table
+    robot_pose: [2.95, 1.15, 0.0]          # x, y, yaw in the map; the table at (4.28, 1.12), top at 0.74 m
+    look_at: [4.1, 1.25, 0.74]
+    segment: {entity: dinner_table, areas: [on_top_of]}
+    checks:
+      - {question: "are there cans of coke on the dinner table?", entity: dinner_table, expected: true}
+      - {question: "is there an apple on the dinner table?", entity: dinner_table, expected: true}
+      - {question: "is there a cup on the dinner table?", entity: dinner_table, expected: false}
+      - {question: "is there a person in the room?", expected: true}
+      - {question: "is there a dog in the room?", expected: false}
+
+  # Frame: top shelf a bowl and a small bottle, shelf 3 a beer carton and a dark cup, shelf 2 an apple and a banana;
+  # the closet has no doors
+  - name: closet
+    robot_pose: [1.88, 0.95, -1.5708]      # facing the shelves (the closet is open to +y)
+    look_at: [1.88, -0.2, 0.75]
+    segment: {entity: closet, areas: [shelf2, shelf3, shelf4]}
+    checks:
+      - {question: "is there a banana in the closet?", entity: closet, expected: true}
+      - {question: "is there a bowl in the closet?", entity: closet, expected: true}
+      - {question: "is there a can of coke in the closet?", entity: closet, expected: false}
+    facts:
+      - {fact: [open, closet], expected: null}   # open shelves without doors: reported, not judged
+
+  # The fridge (ed_object_models impuls/fridge) is one closed box without a door joint: never open. Same place as the
+  # kitchen person view (free floor), turned to the fridge at (12.9, -0.25). Frame not yet saved (area 11).
+  - name: fridge
+    robot_pose: [11.9, 0.45, -0.61]
+    look_at: [12.9, -0.25, 0.9]
+    checks:
+      - {question: "is the fridge open?", entity: fridge, expected: false}
+    facts:
+      - {fact: [open, fridge], expected: false}
+
+  # Frame: the person_standing model: a man standing, arms down, white t-shirt, blue jeans. Its entry in objects_sdf.yaml
+  # (person: ...) tells the dummy people recognition the same, so the VLM and the people pipeline (sources {}) must
+  # give the same finds.
+  - name: kitchen person
+    robot_pose: [11.9, 0.45, 1.33]         # free floor between the fridge and the salon table; the person_standing
+    look_at: [12.4, 2.35, 1.0]             # model placed at (12.25, 2.2); it is not static (found at (12.43, 2.40))
+    people:
+      - near: [12.25, 2.2]                 # where the model was placed; the dummy follows the model's pose in Gazebo
+        expected: {pose: standing, gesture: none, clothing_color: white, garment: [t_shirt, shirt]}
+    find:
+      - {attributes: {garment: t_shirt}, expected_near: [12.25, 2.2]}
+      - {attributes: {clothing_color: red}, expected_near: [12.25, 2.2], should_find: false}
+      - {attributes: {gesture: raising_left_arm}, expected_near: [12.25, 2.2], should_find: false}
+      - {attributes: {pose: standing, clothing_color: white}, expected_near: [12.25, 2.2]}
+      - {attributes: {pose: standing, clothing_color: white}, expected_near: [12.25, 2.2], sources: {}}
+      - {attributes: {gesture: waving}, expected_near: [12.25, 2.2], should_find: false, sources: {}}
+      - {attributes: {clothing_color: red}, expected_near: [12.25, 2.2], should_find: false, sources: {}}

@@ -113,9 +113,11 @@ rosdoc2 build --package-path <pkg> --output-directory /tmp/rd2/docs \
   `python_source` gives `python_source specified as ... is not a directory`.
 - No `WARNING` that the migration caused. rosdoc2 only includes the package README, so a relative link from it to
   `MIGRATION.md` or a repo-root file breaks: link it by its GitHub URL.
-- `autodoc: failed to import`: a missing pip/apt dependency on your machine is fine (`No module named 'torch'`), but a
-  `NameError` after `from <dep> import *` means rosdoc2 mocked `<dep>` and the star import brought nothing; only
-  explicit imports document there.
+- `autodoc: failed to import` from a dependency that isn't installed on your machine is fine. rosdoc2 mocks every
+  `exec_depend` it can't import (the log lists them after `autodoc mock imports:`), so this shows up either as
+  `No module named 'torch'` or as a `NameError` after `from <dep> import *`, since a mock has no names to export.
+  Where `<dep>` is installed, as on a tue-env machine with the package, the module documents fine: install `<dep>`
+  and rebuild to check. Replacing the star import is a separate cleanup, not part of the migration.
 
 A package whose `pyproject.toml` runs ruff, with the submodule inside the package directory, keeps the old path in
 its ruff `exclude` list (the pykdl_ros-style `pyproject.toml` already has `force-exclude = true`):

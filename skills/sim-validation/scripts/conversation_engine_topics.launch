@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!-- The conversation engine driven by topics, for testing typed commands end to end: commands in on /user_to_robot,
+     what the robot says out on /robot_to_user. Takes the robot's own conversation configuration (parser, fallback).
+
+     roslaunch conversation_engine_topics.launch robot:=hero challenge:=challenge_gpsr \
+         config:=$ROBOT_BRINGUP_PATH/parameters/interaction/conversation_engine.yaml
+-->
+<launch>
+    <arg name="robot" />
+    <arg name="challenge" doc="knowledge module whose grammar the engine uses, e.g. challenge_gpsr" />
+    <arg name="config" doc="the robot's conversation engine parameters (parser, llm_fallback_to_ner)" />
+    <node name="conversation_engine" pkg="conversation_engine" type="engine" output="screen" args="--robot $(arg robot)">
+        <param name="robot" value="$(arg robot)" />
+        <param name="challenge" value="$(arg challenge)" />
+        <rosparam command="load" file="$(arg config)" />
+    </node>
+</launch>

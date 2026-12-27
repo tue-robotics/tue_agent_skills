@@ -51,15 +51,46 @@ ROS1's `build_depend`/`run_depend`/`build_export_depend` split mostly collapses 
   <build_type>ament_cmake</build_type>
 </export>
 <!-- the plugin registration moves to CMakeLists.txt: pluginlib_export_plugin_description_file(...) -->
-<!-- <rosdoc> goes too: see "Docs: remove the tue_documentation_python submodule" below -->
+<!-- <rosdoc> becomes <rosdoc2>rosdoc2.yaml</rosdoc2>: see "Docs: move to rosdoc2" below -->
 ```
 Same for nodelets: `<export><nodelet plugin=.../></export>` is simply deleted — ROS2 components have no plugin-description XML at all (discovery is via the ament index + `rclcpp_components_register_node()`; see [nodelets-and-launch.md](nodelets-and-launch.md#nodelet--component) for why not the plural `_nodes`).
 
-### Docs: remove the tue_documentation_python submodule
+### Docs: move to rosdoc2
 
-ROS 2 docs are built with rosdoc2. It writes its own Sphinx configuration, ignores `rosdoc.yaml` and the `<rosdoc>`
-export, and only reads a package's own Sphinx config from `doc/` (singular). The catkin-era `docs/` submodule
-(`tue_documentation_python`) and everything that feeds it are dead on ROS 2. In the migration PR, remove:
+ROS 2 docs are built with rosdoc2 (tue-env's `tue-documentation` target, `tue-make-documentation`). It ignores
+`rosdoc.yaml` and the `<rosdoc>` export, writes its own Sphinx configuration, and only reads a package's own Sphinx
+config from `doc/` (singular). Every package that had a `rosdoc.yaml` moves to rosdoc2 in the migration PR: it gets a
+`rosdoc2.yaml` in place of the old config, and the catkin-era `docs/` submodule (`tue_documentation_python`) goes.
+
+**1. Add `rosdoc2.yaml`.** Generate the template next to `package.xml` with the rosdoc2 that tue-env pins (the
+commit in tue-env-targets' `tue-documentation/install.yaml`; the apt release 0.2.1 rejects keys that `main` accepts):
+
+```bash
+rosdoc2 default_config --package-path <pkg>
+```
+
+Every key in the template is commented out. Keep the file as generated and uncomment the keys that describe the
+package, carrying over what its `rosdoc.yaml` documented:
+
+| Package | Old `rosdoc.yaml` | Keys to set in `settings` (and builders) |
+|---|---|---|
+| `ament_python` | `builder: sphinx` | `python_source: 'src/<pkg>'`, `never_run_doxygen: true` |
+| `ament_cmake` with only a Python module (`ament_cmake_python`) | `builder: sphinx` | `python_source: 'src/<pkg>'`, `always_run_sphinx_apidoc: true`, `never_run_doxygen: true` |
+| C++ library | `builder: doxygen` | `never_run_sphinx_apidoc: true`; in the `doxygen` builder `doxygen_input_dir: 'include'` |
+
+Use the module's real path for `python_source` (`src/<pkg>` in this org; check). rosdoc2 puts the package README on
+the index page itself, so `use_mdfile_as_mainpage: README.md` needs no replacement. Then reference the file:
+
+```xml
+<export>
+  <build_type>ament_python</build_type>
+  <rosdoc2>rosdoc2.yaml</rosdoc2>
+</export>
+```
+
+A C++ package keeps `<doc_depend>doxygen</doc_depend>`: rosdoc2 runs Doxygen for it.
+
+**2. Remove the old documentation setup:**
 
 - the submodule (`git rm <pkg>/docs`) and its `.gitmodules` entry (`git rm .gitmodules` when it was the last one);
 - `rosdoc.yaml`;
@@ -69,6 +100,22 @@ export, and only reads a package's own Sphinx config from `doc/` (singular). The
 - the `gitsubmodule` entry in `.github/dependabot.yml` when no submodule is left.
 
 The `ros1` branch keeps all of it: catkin docs still use `rosdoc.yaml`.
+
+**3. Build the docs** with the pinned rosdoc2 and read the log:
+
+```bash
+rosdoc2 build --package-path <pkg> --output-directory /tmp/rd2/docs \
+    --cross-reference-directory /tmp/rd2/xref --doc-build-directory /tmp/rd2/build
+```
+
+- The API pages exist: `<pkg>.<module>.html` for Python, `class*.html` for C++.
+- rosdoc2 reads the config: the log names your `doxygen_input_dir`/`never_run_*` settings, and a wrong
+  `python_source` gives `python_source specified as ... is not a directory`.
+- No `WARNING` that the migration caused. rosdoc2 only includes the package README, so a relative link from it to
+  `MIGRATION.md` or a repo-root file breaks: link it by its GitHub URL.
+- `autodoc: failed to import`: a missing pip/apt dependency on your machine is fine (`No module named 'torch'`), but a
+  `NameError` after `from <dep> import *` means rosdoc2 mocked `<dep>` and the star import brought nothing; only
+  explicit imports document there.
 
 A package whose `pyproject.toml` runs ruff, with the submodule inside the package directory, keeps the old path in
 its ruff `exclude` list (the pykdl_ros-style `pyproject.toml` already has `force-exclude = true`):

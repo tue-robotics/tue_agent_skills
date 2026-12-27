@@ -92,8 +92,8 @@ the package owns, public (`include/<pkg>/`) and private (`src/`, `test/`, `examp
 - every `#include` of it;
 - CMake that names a header: `add_library(... src/foo.h)`, `qt5_wrap_cpp(... foo.h)`,
   `file(GLOB_RECURSE HEADER_FILES include/*.h)`;
-- docs that name the header. (`rosdoc.yaml` is removed, not updated: see
-  [package-xml-and-cmake.md](package-xml-and-cmake.md#docs-remove-the-tue_documentation_python-submodule).)
+- docs that name the header. (`rosdoc.yaml` is replaced by `rosdoc2.yaml`, not updated: see
+  [package-xml-and-cmake.md](package-xml-and-cmake.md#docs-move-to-rosdoc2).)
 
 Leave third-party code (`3rdparty/`, git submodules) and external includes (`<pcl/point_types.h>`,
 `<yaml-cpp/yaml.h>`, `<unistd.h>`) alone.

@@ -92,7 +92,8 @@ the package owns, public (`include/<pkg>/`) and private (`src/`, `test/`, `examp
 - every `#include` of it;
 - CMake that names a header: `add_library(... src/foo.h)`, `qt5_wrap_cpp(... foo.h)`,
   `file(GLOB_RECURSE HEADER_FILES include/*.h)`;
-- `rosdoc.yaml`'s `file_patterns`, and docs that name the header.
+- docs that name the header. (`rosdoc.yaml` is removed, not updated: see
+  [package-xml-and-cmake.md](package-xml-and-cmake.md#docs-remove-the-tue_documentation_python-submodule).)
 
 Leave third-party code (`3rdparty/`, git submodules) and external includes (`<pcl/point_types.h>`,
 `<yaml-cpp/yaml.h>`, `<unistd.h>`) alone.
@@ -183,6 +184,25 @@ urdf_xml = node_->get_parameter(urdf_rosparam).as_string();
 if (urdf_xml.empty()) { config.addError(...); return; }
 ```
 **Gotcha:** ROS2 has no global parameter server. A pattern that read a parameter set on a *different* ROS1 node (e.g. `/robot_description` published globally) has no direct equivalent — either declare the parameter locally on your own node (a stopgap, leave a `// TODO(ROS2):` comment), or redesign as a `transient_local` QoS topic subscription.
+
+### Required stays required: no robot values in the package
+
+A parameter the ROS 1 node required (`getParam` with an error or `ros::shutdown()` when it's missing) stays required.
+Declare it typed and without a default; the node then refuses to start without it:
+
+```cpp
+// throws rclcpp::exceptions::UninitializedStaticallyTypedParameterException when slope_threshold isn't set
+const auto slope_threshold = declare_parameter<double>("slope_threshold", descriptor);
+```
+```python
+self.declare_parameter("slope_threshold", Parameter.Type.DOUBLE)
+# get_parameter() raises rclpy.exceptions.ParameterUninitializedException when it isn't set
+```
+
+A default comes only from the ROS 1 code itself (`nh.param("rate", rate, 100.0)` → `declare_parameter("rate", 100.0)`).
+Never take one from the package's example config or from a robot's bringup yaml: those values are tuned for one robot
+(sensor height, range, ...), and as defaults they silently configure every other robot the same way. The example
+config stays an example, and every robot keeps setting the values in its own yaml.
 
 Declaring a parameter with a validated numeric range (ROS2-only capability, no ROS1 equivalent):
 ```cpp

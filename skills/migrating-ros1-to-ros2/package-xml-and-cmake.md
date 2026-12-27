@@ -49,11 +49,43 @@ ROS1's `build_depend`/`run_depend`/`build_export_depend` split mostly collapses 
 <!-- AFTER -->
 <export>
   <build_type>ament_cmake</build_type>
-  <rosdoc config="rosdoc.yaml" />
 </export>
 <!-- the plugin registration moves to CMakeLists.txt: pluginlib_export_plugin_description_file(...) -->
+<!-- <rosdoc> goes too: see "Docs: remove the tue_documentation_python submodule" below -->
 ```
 Same for nodelets: `<export><nodelet plugin=.../></export>` is simply deleted — ROS2 components have no plugin-description XML at all (discovery is via the ament index + `rclcpp_components_register_node()`; see [nodelets-and-launch.md](nodelets-and-launch.md#nodelet--component) for why not the plural `_nodes`).
+
+### Docs: remove the tue_documentation_python submodule
+
+ROS 2 docs are built with rosdoc2. It writes its own Sphinx configuration, ignores `rosdoc.yaml` and the `<rosdoc>`
+export, and only reads a package's own Sphinx config from `doc/` (singular). The catkin-era `docs/` submodule
+(`tue_documentation_python`) and everything that feeds it are dead on ROS 2. In the migration PR, remove:
+
+- the submodule (`git rm <pkg>/docs`) and its `.gitmodules` entry (`git rm .gitmodules` when it was the last one);
+- `rosdoc.yaml`;
+- `<rosdoc config="rosdoc.yaml" />` from `<export>`;
+- the doc-only `doc_depend`s: `python3-sphinx`, `python-sphinx-autoapi-pip`, `python-sphinx-rtd-theme-pip`,
+  `python3-yaml` (code that imports `yaml` needs `python3-yaml` as an `exec_depend`, so check that one is there);
+- the `gitsubmodule` entry in `.github/dependabot.yml` when no submodule is left.
+
+The `ros1` branch keeps all of it: catkin docs still use `rosdoc.yaml`.
+
+A package whose `pyproject.toml` runs ruff, with the submodule inside the package directory, keeps the old path in
+its ruff `exclude` list (the pykdl_ros-style `pyproject.toml` already has `force-exclude = true`):
+
+```toml
+[tool.ruff]
+force-exclude = true
+exclude = [
+    ".git",
+    # ... the other entries stay
+    "./docs",  # leftover checkout of the removed tue_documentation_python submodule
+]
+```
+
+git doesn't delete a removed submodule's working tree when it switches branches. CI clones master with its submodules
+and then checks out the PR, and existing workspaces have the checkout too, so `docs/conf.py` stays on disk and
+`test_ruff` fails on it. Write `"./docs"`: a bare `"docs"` also excludes any `docs` folder deeper in the package.
 
 ### Lint/test tooling test_depends
 
